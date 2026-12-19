@@ -1,0 +1,6 @@
+bin/
+data/
+*.enc
+.env*
+.DS_Store
+*.log

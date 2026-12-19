@@ -1,0 +1,45 @@
+# Reference Docker Compose specification (local host runs deploy/up_infra.sh directly if docker compose plugin is absent)
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: unseen-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: unseen_admin_dev
+      POSTGRES_DB: unseen_talent
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - unseen-pgdata:/var/lib/postgresql/data
+      - ../migrations/0001_init_schemas.up.sql:/docker-entrypoint-initdb.d/0001_init_schemas.up.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d unseen_talent"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - unseen-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: unseen-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - unseen-redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - unseen-net
+
+volumes:
+  unseen-pgdata:
+  unseen-redisdata:
+
+networks:
+  unseen-net:
+    driver: bridge

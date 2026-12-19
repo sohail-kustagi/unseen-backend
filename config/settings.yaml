@@ -1,0 +1,52 @@
+# Unseen Talent — Typed Runtime Configuration
+# NOTE: No .env files are used in this repository. All runtime config routes through this file.
+
+app:
+  host: "0.0.0.0"
+  port: 8000
+  cors_origins:
+    - "http://localhost:5173"
+    - "http://127.0.0.1:5173"
+  encrypted_resume_dir: "data/encrypted_resumes"
+  resume_encryption_key_b64: "NmU9y8V9Gvi5JDM5W0Wd-sJ9M9--NEJgVNMVDBESyDA="
+  handle_hmac_secret: "unseen-talent-blind-handle-secret-v1"
+  resume_ttl_days: 90
+
+database:
+  admin_dsn: "postgresql://postgres:unseen_admin_dev@127.0.0.1:5432/unseen_talent"
+  go_core_dsn: "postgresql://go_core_rw:go_core_dev_pw@127.0.0.1:5432/unseen_talent"
+  py_ai_dsn: "postgresql://py_ai_rw:py_ai_dev_pw@127.0.0.1:5432/unseen_talent"
+
+redis:
+  url: "redis://127.0.0.1:6379/0"
+
+embeddings:
+  model_name: "BAAI/bge-small-en-v1.5"
+  dimension: 384
+  version: "bge-small-en-v1.5-onnx-384"
+
+inference:
+  # Populate with ./deploy/set_colab_url.sh https://<id>.trycloudflare.com/v1
+  primary_base_url: \"\"
+  primary_api_key: "unseen-internal-vllm-key"
+  models:
+    base: "Qwen/Qwen3-8B"
+    interviewer: "interviewer"
+    grader: "grader"
+    coach: "coach"
+  fallback_base_url: "http://127.0.0.1:11434/v1"
+  fallback_api_key: "ollama"
+  fallback_model: "qwen2.5:7b"
+  timeout_seconds: 300
+  grader_adapter_version: "unseen-grader-lora-v1.0-grpo"
+  coach_adapter_version: "unseen-coach-lora-v1.0-sft"
+
+core_go:
+  host: "0.0.0.0"
+  port: 8080
+  jwt_secret: "unseen-talent-jwt-hs256-dev-secret-v1"
+  jwt_ttl_hours: 24
+  # 32-byte (64 hex chars) AES-256-GCM master key for core_identity.candidate_pii_vault
+  vault_aes_key_hex: "7f4a9c2e8b1d6f3a0c5e9d2b4f7a1c8e3d6b9a2f5c8e1b4d7a0f3c6e9b2d5a8c"
+  email_hmac_secret: "unseen-talent-email-hmac-secret-v1"
+  ai_python_internal_url: "http://127.0.0.1:8000"
