@@ -946,25 +946,33 @@ func (s *Server) handleCandidateEvidence(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	var sessionID, publicHandle, roleTrack, integrityTier string
+	var scorecardID, sessionID, publicHandle, roleTrack, integrityTier, shortlistStatus string
 	var canonicalTotal int
+	var finalMatchScore float64
+	var jdPrepUnlocked bool
 	var evalRaw, skillsRaw, strengthsRaw, claimsRaw, cheatRaw []byte
 	var extractedSkills []string
 	err = s.pool.QueryRow(ctx, `
-		SELECT sc.session_id::text, bp.public_handle, sc.role_track, sc.canonical_total,
+		SELECT sc.id::text, sc.session_id::text, bp.public_handle, sc.role_track, sc.canonical_total,
 		       sc.evidence_citations_json, sc.verified_skills_json, sc.strengths_json,
 		       bp.blinded_claims_json, bp.extracted_skills,
-		       sess.integrity_tier, sess.cheat_signals_json
+		       sess.integrity_tier, sess.cheat_signals_json,
+		       COALESCE(sl.final_match_score, 0.0),
+		       COALESCE(sl.status, 'RANKED'),
+		       COALESCE(sl.jd_prep_unlocked, FALSE)
 		FROM blind_assessment.scorecards sc
 		JOIN blind_assessment.blind_profiles bp ON bp.candidate_id = sc.candidate_id
 		JOIN blind_assessment.assessment_sessions sess ON sess.id = sc.session_id
+		LEFT JOIN blind_assessment.shortlists sl
+		  ON sl.vacancy_id = $2::uuid AND sl.candidate_id = sc.candidate_id
 		WHERE sc.candidate_id = $1::uuid
 		ORDER BY sc.created_at DESC LIMIT 1
-	`, candidateID).Scan(
-		&sessionID, &publicHandle, &roleTrack, &canonicalTotal,
+	`, candidateID, vacID).Scan(
+		&scorecardID, &sessionID, &publicHandle, &roleTrack, &canonicalTotal,
 		&evalRaw, &skillsRaw, &strengthsRaw,
 		&claimsRaw, &extractedSkills,
 		&integrityTier, &cheatRaw,
+		&finalMatchScore, &shortlistStatus, &jdPrepUnlocked,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -1033,6 +1041,7 @@ func (s *Server) handleCandidateEvidence(w http.ResponseWriter, r *http.Request)
 	})
 
 	writeJSON(w, http.StatusOK, map[string]any{
+		// Top-level fields (kept for backward compatibility)
 		"candidate_id":        candidateID,
 		"public_handle":       publicHandle,
 		"role_track":          roleTrack,
@@ -1045,6 +1054,35 @@ func (s *Server) handleCandidateEvidence(w http.ResponseWriter, r *http.Request)
 		"integrity_tier":      integrityTier,
 		"cheat_signals_json":  cheatSignals,
 		"turns":               turns,
+		// Nested bundle expected by CandidateEvidenceDrawer
+		"candidate": map[string]any{
+			"candidate_id":      candidateID,
+			"public_handle":     publicHandle,
+			"scorecard_id":      scorecardID,
+			"final_match_score": finalMatchScore,
+			"canonical_total":   canonicalTotal,
+			"integrity_tier":    integrityTier,
+			"shortlist_status":  shortlistStatus,
+			"jd_prep_unlocked":  jdPrepUnlocked,
+		},
+		"scorecard": map[string]any{
+			"scorecard_id":    scorecardID,
+			"session_id":      sessionID,
+			"public_handle":   publicHandle,
+			"role_track":      roleTrack,
+			"canonical_total": canonicalTotal,
+			"evaluations":     evals,
+			"verified_skills": verifiedSkills,
+			"key_strengths":   strengths,
+		},
+		"transcript": turns,
+		"blind_profile": map[string]any{
+			"candidate_id":        candidateID,
+			"public_handle":       publicHandle,
+			"primary_track":       roleTrack,
+			"extracted_skills":    extractedSkills,
+			"blinded_claims_json": blindClaims,
+		},
 	})
 }
 
