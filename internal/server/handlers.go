@@ -1007,12 +1007,30 @@ func (s *Server) handleCandidateEvidence(w http.ResponseWriter, r *http.Request)
 		})
 	}
 
-	var evals, verifiedSkills, strengths, blindClaims, cheatSignals any
+	var evals, strengths, blindClaims, cheatSignals any
 	_ = json.Unmarshal(evalRaw, &evals)
-	_ = json.Unmarshal(skillsRaw, &verifiedSkills)
 	_ = json.Unmarshal(strengthsRaw, &strengths)
 	_ = json.Unmarshal(claimsRaw, &blindClaims)
 	_ = json.Unmarshal(cheatRaw, &cheatSignals)
+
+	// Convert stored verified_skills_json map into sorted [{skill_tag, verified_level}] slice matching FRONTEND_SPEC.md
+	verifiedSkillsMap := map[string]float64{}
+	_ = json.Unmarshal(skillsRaw, &verifiedSkillsMap)
+	verifiedSkills := make([]map[string]any, 0, len(verifiedSkillsMap))
+	for k, v := range verifiedSkillsMap {
+		verifiedSkills = append(verifiedSkills, map[string]any{
+			"skill_tag":      k,
+			"verified_level": v,
+		})
+	}
+	sort.Slice(verifiedSkills, func(i, j int) bool {
+		li := verifiedSkills[i]["verified_level"].(float64)
+		lj := verifiedSkills[j]["verified_level"].(float64)
+		if li != lj {
+			return li > lj
+		}
+		return verifiedSkills[i]["skill_tag"].(string) < verifiedSkills[j]["skill_tag"].(string)
+	})
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"candidate_id":        candidateID,
